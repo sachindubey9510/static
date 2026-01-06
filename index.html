@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Password Tool</title>
+  <style>
+    body { font-family: Arial; padding: 20px; max-width: 600px; }
+    textarea, input { width: 100%; margin: 8px 0; padding: 8px; }
+    button { margin: 5px 0; padding: 10px; width: 100%; }
+  </style>
+</head>
+<body>
+
+<h2>Password Encrypt / Decrypt</h2>
+
+<input id="secret" type="password" placeholder="Secret Key (only you know)" />
+
+<textarea id="input" rows="4" placeholder="Enter password or encrypted text"></textarea>
+
+<button onclick="encryptText()">Encrypt</button>
+<button onclick="decryptText()">Decrypt</button>
+
+<textarea id="output" rows="4" placeholder="Result"></textarea>
+
+<script>
+async function getKey(secret) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: enc.encode("fixed-salt"),
+      iterations: 100000,
+      hash: "SHA-256"
+    },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptText() {
+  const secret = document.getElementById("secret").value;
+  const text = document.getElementById("input").value;
+
+  if (!secret || !text) return alert("Missing input");
+
+  const key = await getKey(secret);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new TextEncoder();
+
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    enc.encode(text)
+  );
+
+  const result = btoa(
+    String.fromCharCode(...iv) +
+    String.fromCharCode(...new Uint8Array(encrypted))
+  );
+
+  document.getElementById("output").value = result;
+}
+
+async function decryptText() {
+  const secret = document.getElementById("secret").value;
+  const text = document.getElementById("input").value;
+
+  if (!secret || !text) return alert("Missing input");
+
+  const data = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  const iv = data.slice(0, 12);
+  const encrypted = data.slice(12);
+
+  const key = await getKey(secret);
+  const decrypted = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    key,
+    encrypted
+  );
+
+  document.getElementById("output").value =
+    new TextDecoder().decode(decrypted);
+}
+</script>
+
+</body>
+</html>
